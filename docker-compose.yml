@@ -1,0 +1,75 @@
+# Local development stack — mirrors production service names so the same
+# nginx config and Flask app code work unchanged on Kubernetes.
+#
+# Service names intentionally match k8s Service names:
+#   backend-service  (Flask API)
+#   mysql            (MySQL)
+#
+# MySQL is NOT exposed to the host — only the backend-service container
+# can reach it through the internal docker network. Uncomment the ports
+# block under mysql if you want to connect from your host (e.g. DBeaver).
+
+services:
+
+  mysql:
+    image: mysql:8
+    container_name: flask-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: flaskdb
+    # ports:
+    #   - "3307:3306"   # use 3307 on host to avoid conflict with local MySQL
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-prootpass"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+
+  backend-service:
+    build: ./app/backend
+    image: flask-backend:dev
+    container_name: flask-backend
+    restart: unless-stopped
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: root
+      DB_PASSWORD: rootpass
+      DB_NAME: flaskdb
+      LOG_LEVEL: INFO
+      FLASK_DEBUG: "false"
+    ports:
+      - "5000:5000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import urllib.request, sys
+          sys.exit(0 if urllib.request.urlopen("http://localhost:5000/healthz", timeout=3).getcode() == 200 else 1)
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+
+  frontend:
+    build: ./app/frontend
+    image: flask-frontend:dev
+    container_name: flask-frontend
+    restart: unless-stopped
+    ports:
+      - "5500:80"
+    depends_on:
+      backend-service:
+        condition: service_healthy
+
+volumes:
+  db_data:

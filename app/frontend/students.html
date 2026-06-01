@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Students</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div class="container">
+    <h2>Students</h2>
+<h3>Add Student</h3>
+
+<input type="text" id="name" placeholder="Name">
+<input type="number" id="age" placeholder="Age">
+<input type="text" id="course" placeholder="Course">
+
+<button onclick="addStudent()">Add</button>
+    <table border="1" width="100%" id="studentTable">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Age</th>
+                <th>Course</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+
+    <p id="msg"></p>
+
+    <br>
+    <a href="dashboard.html">Back</a>
+</div>
+
+<script src="js/students.js"></script>
+
+</body>
+</html>

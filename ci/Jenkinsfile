@@ -1,0 +1,153 @@
+// Jenkins declarative pipeline:
+//   checkout -> build images -> push to Docker Hub -> terraform plan -> approval -> terraform apply
+//
+// Required Jenkins credentials (configure under Manage Jenkins > Credentials):
+//   - dockerhub-creds   (Username with password)  -> Docker Hub
+//   - aws-creds         (AWS Credentials plugin)  -> AWS Access/Secret keys (or use IAM role on agent)
+//
+// Required Jenkins tools / agent setup:
+//   - docker, terraform, awscli, git installed on the agent
+//   - The Jenkins user is in the "docker" group
+
+pipeline {
+  agent any
+
+  options {
+    timestamps()
+    timeout(time: 45, unit: 'MINUTES')
+    buildDiscarder(logRotator(numToKeepStr: '20'))
+    disableConcurrentBuilds()
+  }
+
+  parameters {
+    booleanParam(name: 'APPLY_INFRA', defaultValue: false,
+                 description: 'If true, run terraform apply after the plan stage (otherwise only plan).')
+    string(name: 'TF_WORKSPACE', defaultValue: 'dev',
+           description: 'Logical environment label used in image tags and notifications.')
+  }
+
+  environment {
+    DOCKERHUB_NAMESPACE = 'aswithakannam'
+    BACKEND_IMAGE       = "${DOCKERHUB_NAMESPACE}/flask-backend"
+    FRONTEND_IMAGE      = "${DOCKERHUB_NAMESPACE}/flask-frontend"
+    AWS_REGION          = 'ap-south-1'
+  }
+
+  stages {
+
+    stage('Checkout') {
+      steps {
+        checkout scm
+        script {
+          env.GIT_SHORT = sh(script: "git rev-parse --short=7 HEAD", returnStdout: true).trim()
+          env.IMAGE_TAG = "${params.TF_WORKSPACE}-${env.GIT_SHORT}-${env.BUILD_NUMBER}"
+          echo "Image tag for this build: ${env.IMAGE_TAG}"
+        }
+      }
+    }
+
+    stage('Lint') {
+      steps {
+        sh '''
+          echo "==> Validating Dockerfiles syntactically (hadolint optional)"
+          docker run --rm -i hadolint/hadolint < app/backend/Dockerfile  || true
+          docker run --rm -i hadolint/hadolint < app/frontend/Dockerfile || true
+        '''
+      }
+    }
+
+    stage('Build Images') {
+      parallel {
+        stage('Backend') {
+          steps {
+            sh '''
+              docker build \
+                -t ${BACKEND_IMAGE}:${IMAGE_TAG} \
+                -t ${BACKEND_IMAGE}:latest \
+                ./app/backend
+            '''
+          }
+        }
+        stage('Frontend') {
+          steps {
+            sh '''
+              docker build \
+                -t ${FRONTEND_IMAGE}:${IMAGE_TAG} \
+                -t ${FRONTEND_IMAGE}:latest \
+                ./app/frontend
+            '''
+          }
+        }
+      }
+    }
+
+    stage('Push to Docker Hub') {
+      steps {
+        withCredentials([usernamePassword(
+            credentialsId: 'dockerhub-creds',
+            usernameVariable: 'DH_USER',
+            passwordVariable: 'DH_PASS')]) {
+          sh '''
+            echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
+            docker push ${BACKEND_IMAGE}:${IMAGE_TAG}
+            docker push ${BACKEND_IMAGE}:latest
+            docker push ${FRONTEND_IMAGE}:${IMAGE_TAG}
+            docker push ${FRONTEND_IMAGE}:latest
+            docker logout
+          '''
+        }
+      }
+    }
+
+    stage('Terraform Init + Plan') {
+      steps {
+        withCredentials([[$class: 'AmazonWebServicesCredentialsBinding',
+                          credentialsId: 'aws-creds']]) {
+          dir('infra/main') {
+            sh '''
+              [ -f terraform.tfvars ] || cp terraform.tfvars.example terraform.tfvars
+              terraform init -input=false -no-color
+              terraform validate -no-color
+              terraform plan -input=false -no-color -out=tfplan
+            '''
+          }
+        }
+      }
+    }
+
+    stage('Approval') {
+      when { expression { return params.APPLY_INFRA } }
+      steps {
+        timeout(time: 15, unit: 'MINUTES') {
+          input message: "Apply infrastructure changes for '${params.TF_WORKSPACE}'?",
+                ok: 'Apply'
+        }
+      }
+    }
+
+    stage('Terraform Apply') {
+      when { expression { return params.APPLY_INFRA } }
+      steps {
+        withCredentials([[$class: 'AmazonWebServicesCredentialsBinding',
+                          credentialsId: 'aws-creds']]) {
+          dir('infra/main') {
+            sh 'terraform apply -input=false -no-color tfplan'
+            sh 'terraform output -no-color || true'
+          }
+        }
+      }
+    }
+  }
+
+  post {
+    success {
+      echo "Build ${env.BUILD_NUMBER} succeeded — images pushed: ${env.IMAGE_TAG}"
+    }
+    failure {
+      echo "Build ${env.BUILD_NUMBER} FAILED. Check console output."
+    }
+    always {
+      sh 'docker image prune -f || true'
+    }
+  }
+}

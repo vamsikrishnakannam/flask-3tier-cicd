@@ -1,0 +1,23 @@
+# Copy to terraform.tfvars and fill in your own values.
+# terraform.tfvars is gitignored — never commit it.
+
+region        = "ap-south-1"
+project_name  = "flask-3tier"
+environment   = "dev"
+
+# VPC layout (multi-AZ)
+vpc_cidr              = "10.0.0.0/16"
+public_subnet_cidr    = "10.0.1.0/24"
+public_subnet_2_cidr  = "10.0.3.0/24"
+private_subnet_cidr   = "10.0.2.0/24"
+availability_zone     = "ap-south-1a"
+availability_zone_2   = "ap-south-1b"
+
+# Compute
+ami_id        = "ami-XXXXXXXXXXXXXXXXX"   # Amazon Linux 2023 in your region
+instance_type = "t3.micro"
+key_name      = "your-existing-keypair"
+
+# SSH allow-list — set to your public IP /32. NEVER use 0.0.0.0/0.
+# Find it via:  curl -s ifconfig.me
+admin_cidr    = "203.0.113.42/32"

@@ -1,0 +1,80 @@
+# ---------- Terraform ----------
+**/.terraform/
+**/.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+crash.log
+crash.*.log
+*.tfplan
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Local terraform vars (commit only the *.example file)
+terraform.tfvars
+*.auto.tfvars
+*.auto.tfvars.json
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg
+*.egg-info/
+.eggs/
+build/
+dist/
+venv/
+.venv/
+env/
+.env
+.env.*
+!.env.example
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# ---------- Node / Frontend (if added later) ----------
+node_modules/
+npm-debug.log
+yarn-error.log
+.pnpm-debug.log
+
+# ---------- Docker ----------
+.docker/
+
+# ---------- IDE / OS ----------
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ---------- Secrets / Keys ----------
+*.pem
+*.key
+*.crt
+*.p12
+id_rsa*
+.aws/
+.kube/config
+
+# ---------- Logs ----------
+*.log
+logs/
+
+# ---------- Kubernetes secrets (commit only *.example) ----------
+k8s/manifests/secret.yml
+k8s/manifests/*.local.yml
+
+# ---------- Build artifacts ----------
+*.zip
+*.tar.gz
